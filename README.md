@@ -65,6 +65,8 @@ const signature = await account.signMessage({ message: "hello" })
 - 🔌 **Modular Design**: Flexible and extensible architecture
 - 🌐 **Cross-Chain Support**: Compatible with multiple EVM chains
 
+In runtimes with a global `Buffer`, the HTTP client can extract the revert reason from AA23 `errorArgs` containing a Solidity `Error(string)` payload. It uses the declared byte length to decode the string without its ABI header or padding.
+
 ## 📖 Documentation
 
 For detailed documentation, please visit our [documentation site](https://docs.startale.com/docs/account-abstraction).
