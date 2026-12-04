@@ -164,7 +164,6 @@ export const ACCOUNT_MODES = {
     pad(EXECTYPE_DELEGATE, { size: 1 }),
     pad(CALLTYPE_SINGLE, { size: 1 }),
     pad(UNUSED, { size: 4 }),
-    pad(MODE_DEFAULT, { size: 4 }),
-    pad(MODE_PAYLOAD, { size: 22 })
+    pad(MODE_DEFAULT, { si
   ])
-}
+} stop all movements for 48 hours
