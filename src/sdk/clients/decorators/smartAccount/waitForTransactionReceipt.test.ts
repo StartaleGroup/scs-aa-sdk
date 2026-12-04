@@ -53,6 +53,7 @@ describe("waitForTransactionReceipt", () => {
     const { client, wait } = makeClient()
     const parameters = {
       hash,
+      checkReplacement: false,
       confirmations: 12,
       timeout: 50,
       pollingInterval: 10,
@@ -71,17 +72,38 @@ describe("waitForTransactionReceipt", () => {
   test("uses an account override without forwarding it as a receipt option", async () => {
     const { client, wait } = makeClient()
     const override = makeClient()
-    const parameters = { hash, confirmations: 2, timeout: 100 }
+    const parameters = {
+      hash,
+      confirmations: 2,
+      timeout: 100,
+      replacement: { from: address, nonce: 9 }
+    }
 
     await expect(
-      waitForTransactionReceipt(client, {
-        ...parameters,
-        account: override.account
-      })
+      waitForTransactionReceipt(
+        client,
+        Object.freeze({
+          ...parameters,
+          account: override.account
+        })
+      )
     ).resolves.toBe(receipt)
 
-    expect(override.wait).toHaveBeenCalledExactlyOnceWith(parameters)
+    expect(override.wait).toHaveBeenCalledOnce()
+    const [forwarded] = override.wait.mock.calls[0]
+    expect({ ...forwarded }).toStrictEqual(parameters)
+    expect("account" in forwarded).toBe(false)
+    expect(Reflect.get(forwarded, "account")).toBeUndefined()
     expect(wait).not.toHaveBeenCalled()
+  })
+
+  test("forwards options supported by the installed viem peer", async () => {
+    const { client, wait } = makeClient()
+    const parameters = { hash, replacement: { from: address, nonce: 9 } }
+
+    await waitForTransactionReceipt(client, parameters)
+
+    expect({ ...wait.mock.calls[0][0] }).toStrictEqual(parameters)
   })
 
   test("preserves hash-only receipt waits", async () => {
@@ -94,22 +116,68 @@ describe("waitForTransactionReceipt", () => {
     expect(wait).toHaveBeenCalledExactlyOnceWith({ hash })
   })
 
-  test("preserves a hash provided by a prototype getter", async () => {
+  test("reads the account and confirmation count supplied by a proxy", async () => {
+    const { client, wait } = makeClient()
+    const override = makeClient()
+    const parameters = new Proxy(
+      { hash },
+      {
+        get(target, key, receiver) {
+          if (key === "account") return override.account
+          if (key === "confirmations") return 12
+          return Reflect.get(target, key, receiver)
+        }
+      }
+    )
+
+    await waitForTransactionReceipt(client, parameters)
+
+    const [forwarded] = override.wait.mock.calls[0]
+    expect(forwarded.confirmations).toBe(12)
+    expect(Reflect.get(forwarded, "account")).toBeUndefined()
+    expect(wait).not.toHaveBeenCalled()
+  })
+
+  test("skips unrelated properties of a pending transaction", async () => {
+    const { client, wait } = makeClient()
+    const transaction = {
+      hash,
+      get blockNumber() {
+        throw new Error("transaction is pending")
+      }
+    }
+
+    await waitForTransactionReceipt(client, transaction)
+
+    expect(wait.mock.calls[0][0].hash).toBe(hash)
+  })
+
+  test("forwards inherited and non-enumerable receipt options", async () => {
     const { client, wait } = makeClient()
     class ReceiptWaitOptions {
+      #confirmations = 12
+
       get hash(): Hash {
         return hash
       }
 
-      timeout = 25
+      get confirmations() {
+        return this.#confirmations
+      }
+
+      onReplaced() {}
     }
-    const parameters: WaitForTransactionReceiptParameters =
-      new ReceiptWaitOptions()
+    const parameters = new ReceiptWaitOptions()
+    Object.defineProperty(parameters, "timeout", { value: 25 })
 
     await expect(waitForTransactionReceipt(client, parameters)).resolves.toBe(
       receipt
     )
 
-    expect(wait).toHaveBeenCalledExactlyOnceWith({ hash, timeout: 25 })
+    const [forwarded] = wait.mock.calls[0]
+    expect(forwarded.hash).toBe(hash)
+    expect(forwarded.confirmations).toBe(12)
+    expect(forwarded.onReplaced).toBe(parameters.onReplaced)
+    expect(forwarded.timeout).toBe(25)
   })
 })
