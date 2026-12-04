@@ -473,14 +473,28 @@ export const getTenderlyDetails = (): TenderlyDetails | null => {
 }
 
 /**
- * Safely multiplies a bigint by a number, rounding appropriately.
+ * Multiplies a bigint by the decimal representation of a finite, non-negative
+ * factor. Rounds to the nearest integer, with ties toward positive infinity.
  *
  * @param bI - The bigint to multiply
  * @param multiplier - The multiplication factor
- * @returns The multiplied bigint
  */
-export const safeMultiplier = (bI: bigint, multiplier: number): bigint =>
-  BigInt(Math.round(Number(bI) * multiplier))
+export const safeMultiplier = (bI: bigint, multiplier: number): bigint => {
+  if (!Number.isFinite(multiplier) || multiplier < 0) {
+    throw new RangeError(`safeMultiplier: invalid multiplier ${multiplier}`)
+  }
+  const [mantissa, exponent] = multiplier.toExponential().split("e")
+  const [integer, fraction = ""] = mantissa.split(".")
+  const product = bI * BigInt(integer + fraction)
+  const decimalPlaces = fraction.length - Number(exponent)
+  if (decimalPlaces <= 0) return product * 10n ** BigInt(-decimalPlaces)
+
+  const divisor = 10n ** BigInt(decimalPlaces)
+  const half = divisor / 2n
+  // Bigint division truncates toward zero, so an exact negative tie needs one less unit of offset.
+  const offset = product < 0n ? 1n - half : half
+  return (product + offset) / divisor
+}
 
 export type EthersWallet = {
   signTransaction: (...args: AnyData[]) => Promise<AnyData>
