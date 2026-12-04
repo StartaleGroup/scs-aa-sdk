@@ -106,18 +106,36 @@ describe("utils", async () => {
       expect(safeMultiplier(100n, 1.3)).toBe(130n)
       expect(safeMultiplier(1_000_000n, 1.6)).toBe(1_600_000n)
       expect(safeMultiplier(0n, 1.5)).toBe(0n)
+      expect(safeMultiplier(42n, 0)).toBe(0n)
     })
 
     test("rounds half up", () => {
       expect(safeMultiplier(3n, 1.5)).toBe(5n)
       // 750 * 1.15 = 862.5 exactly; float math gives 862.4999999999999
       expect(safeMultiplier(750n, 1.15)).toBe(863n)
+      expect(safeMultiplier(-750n, 1.15)).toBe(-862n)
+      expect(safeMultiplier(-2n, 1)).toBe(-2n)
+      expect(safeMultiplier(-1n, 1.51)).toBe(-2n)
+      expect(safeMultiplier(-1n, 1.49)).toBe(-1n)
     })
 
     test("keeps full precision above Number.MAX_SAFE_INTEGER", () => {
       const big = 2n ** 60n + 1n
       expect(safeMultiplier(big, 1)).toBe(big)
       expect(safeMultiplier(big, 2)).toBe(big * 2n)
+      expect(safeMultiplier(100_000n, 1_000_000_000_001)).toBe(
+        100_000_000_000_100_000n
+      )
+    })
+
+    test("preserves the decimal places in a gas buffer", () => {
+      expect(safeMultiplier(1_000_000n, 1.000001)).toBe(1_000_001n)
+      expect(safeMultiplier(1_000_000_000n, 1.0000004)).toBe(1_000_000_400n)
+    })
+
+    test("handles factors in exponential notation", () => {
+      expect(safeMultiplier(10n ** 324n, Number.MIN_VALUE)).toBe(5n)
+      expect(safeMultiplier(2n, 1.25e25)).toBe(25n * 10n ** 24n)
     })
 
     test("rejects invalid multipliers", () => {

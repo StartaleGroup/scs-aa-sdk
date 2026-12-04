@@ -402,23 +402,27 @@ export const getTenderlyDetails = (): TenderlyDetails | null => {
 }
 
 /**
- * Safely multiplies a bigint by a number, rounding half up.
+ * Multiplies a bigint by the decimal representation of a finite, non-negative
+ * factor. Rounds to the nearest integer, with ties toward positive infinity.
  *
- * The multiplication is done in bigint arithmetic (the multiplier is converted
- * to fixed point with 6 decimals), so values above Number.MAX_SAFE_INTEGER
- * (2^53 - 1) keep full precision instead of being rounded through a float.
- *
- * @param bI - The (non-negative) bigint to multiply
- * @param multiplier - The multiplication factor (finite, non-negative, up to 6 decimals of precision)
- * @returns The multiplied bigint
+ * @param bI - The bigint to multiply
+ * @param multiplier - The multiplication factor
  */
 export const safeMultiplier = (bI: bigint, multiplier: number): bigint => {
   if (!Number.isFinite(multiplier) || multiplier < 0) {
     throw new RangeError(`safeMultiplier: invalid multiplier ${multiplier}`)
   }
-  const PRECISION = 1_000_000n
-  const scaled = BigInt(Math.round(multiplier * Number(PRECISION)))
-  return (bI * scaled + PRECISION / 2n) / PRECISION
+  const [mantissa, exponent] = multiplier.toExponential().split("e")
+  const [integer, fraction = ""] = mantissa.split(".")
+  const product = bI * BigInt(integer + fraction)
+  const decimalPlaces = fraction.length - Number(exponent)
+  if (decimalPlaces <= 0) return product * 10n ** BigInt(-decimalPlaces)
+
+  const divisor = 10n ** BigInt(decimalPlaces)
+  const half = divisor / 2n
+  // Bigint division truncates toward zero, so an exact negative tie needs one less unit of offset.
+  const offset = product < 0n ? 1n - half : half
+  return (product + offset) / divisor
 }
 
 export type EthersWallet = {
