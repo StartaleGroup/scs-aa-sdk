@@ -14,11 +14,10 @@ export async function waitForTransactionReceipt<
   TAccount extends SmartAccount | undefined
 >(
   client: Client<Transport, Chain | undefined, TAccount>,
-  {
-    account: account_ = client.account,
-    hash
-  }: WaitForTransactionReceiptParameters & { account?: TAccount }
+  parameters: WaitForTransactionReceiptParameters & { account?: TAccount }
 ): Promise<WaitForTransactionReceiptReturnType> {
+  const override = parameters.account
+  const account_ = override === undefined ? client.account : override
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/actions/wallet/waitForTransactionReceipt"
@@ -29,5 +28,26 @@ export async function waitForTransactionReceipt<
 
   if (!accountClient) throw new Error("Requires a Public Client")
 
-  return accountClient.waitForTransactionReceipt({ hash })
+  if (override === undefined && !("account" in parameters)) {
+    return accountClient.waitForTransactionReceipt(parameters)
+  }
+
+  // A separate target lets us hide account even when the input is frozen.
+  const options = new Proxy<WaitForTransactionReceiptParameters>(
+    Object.create(null),
+    {
+      get: (_, key) =>
+        key === "account" ? undefined : Reflect.get(parameters, key),
+      has: (_, key) => key !== "account" && Reflect.has(parameters, key),
+      ownKeys: () =>
+        Reflect.ownKeys(parameters).filter((key) => key !== "account"),
+      getOwnPropertyDescriptor: (_, key) => {
+        if (key === "account") return undefined
+        const descriptor = Reflect.getOwnPropertyDescriptor(parameters, key)
+        return descriptor && { ...descriptor, configurable: true }
+      }
+    }
+  )
+
+  return accountClient.waitForTransactionReceipt(options)
 }
